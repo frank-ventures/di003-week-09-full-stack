@@ -1,36 +1,54 @@
-// First we need to import the packages we're using
+// Imports
 import express from "express";
 import cors from "cors";
-import dotenv from "dotenv"; // dotenv is the package we'll be using that let's us utilise environment variables
+import dotenv from "dotenv";
+import pg from "pg";
 
 // --- --- ---
-// Boilerplate server setup
+// Boilerplate
 const app = express();
 
 app.use(express.json()); // This will be useful when we make requests, specifically when we start sending data to the server. (It can read incoming JSON)
-app.use(cors()); // Cross Origin Resource Sharing - essentially allows our server to respond to lots of clients.
+app.use(cors());
 
-dotenv.config(); // this configuration allows you to use .env variables in this server.js file
+dotenv.config();
 
-// --- --- ---
-// and then finally, to use an environment variable we write it like so:
-console.log("my super secret env is", process.env.MY_VERY_SECRET_KEY);
-console.log(
-  "my super secret password that nobody knows is",
-  process.env.MY_SUPER_SECRET_PASSWORD
-);
-// 'process' refers to the process running our code
-// 'env' refers to our env file
-// 'MY_SUPER_SECRET_PASSWORD' refers to the name of the variable in the .env file
+const db = new pg.Pool({
+  connectionString: process.env.DATABASE_CONNECTION_STRING,
+});
 
 // --- --- ---
-// We need a root GET route, and a listener
-
 app.get("/", function (req, res) {
   res.send(
     "Ello ello! You're looking at my root route, you absolute rude'en!!"
   );
 });
+
+app.get("/books", async function (req, res) {
+  const allBooks = await db.query(`SELECT * FROM books`);
+  console.log(allBooks.rows);
+  res.json(allBooks.rows);
+});
+
+// --- --- ---
+// This endpoint we have built specifically for a query string:
+app.get("/booksquery", async function (request, response) {
+  // We need to access the request.query object to see what properties it has:
+  console.log("The request.query: ", request.query); // Output: [Object: null prototype] { year: '2025' }
+
+  // It's an object with a property of 'year', so we can access that with dot notation:
+  console.log("The request.query.year: ", request.query.year);
+
+  // We can then use that in a database query. Backticks, template literals, dot notation, query strings OH MY WORD!!!
+  const queriedBooks = await db.query(
+    `SELECT * FROM books WHERE release_year = ${request.query.year}`
+  );
+
+  // And then send back the database response:
+  response.json(queriedBooks.rows);
+});
+
+// --- --- ---
 
 app.listen(8080, function () {
   console.log(`Server running on port: 8080`);
