@@ -1,55 +1,78 @@
-// Imports
+// Imports:
 import express from "express";
 import cors from "cors";
+import PG from "pg";
 import dotenv from "dotenv";
-import pg from "pg";
 
-// --- --- ---
-// Boilerplate
+// Boilerplate setup:
 const app = express();
+app.use(express.json()); // we're going see this in use when we set up our client. Enables JSON to be given to the server.
+app.use(cors()); // allows different clients to make requests
+dotenv.config(); // lets us use the variables in .env
+const PORT = 8080;
+// Make a connection to our database:
 
-app.use(express.json()); // This will be useful when we make requests, specifically when we start sending data to the server. (It can read incoming JSON)
-app.use(cors());
-
-dotenv.config();
-
-const db = new pg.Pool({
+const db = new PG.Pool({
   connectionString: process.env.DATABASE_CONNECTION_STRING,
 });
 
-// --- --- ---
+// GET routes:
 app.get("/", function (req, res) {
-  res.send(
-    "Ello ello! You're looking at my root route, you absolute rude'en!!"
-  );
+  res.send("Ouch, you've hit my roots!");
 });
 
 app.get("/books", async function (req, res) {
-  const allBooks = await db.query(`SELECT * FROM books`);
-  console.log(allBooks.rows);
-  res.json(allBooks.rows);
+  console.log("the query on the /books route", req.query);
+
+  // Using an 'if' statement allows us to perform a query search on the one route
+  if (req.query.year) {
+    // so, does req.query.year exist? if it does, execute the first block
+    const allBooksQuery = await db.query(
+      `SELECT * FROM books WHERE release_year = ${req.query.year}`
+    );
+    res.json(allBooksQuery.rows);
+  } else {
+    // otherwise, do the second block!
+    const allBooks = await db.query(`SELECT * FROM books`);
+    res.json(allBooks.rows);
+  }
 });
 
-// --- --- ---
-// This endpoint we have built specifically for a query string:
-app.get("/booksquery", async function (request, response) {
-  // We need to access the request.query object to see what properties it has:
-  console.log("The request.query: ", request.query); // Output: [Object: null prototype] { year: '2025' }
-
-  // It's an object with a property of 'year', so we can access that with dot notation:
-  console.log("The request.query.year: ", request.query.year);
-
-  // We can then use that in a database query. Backticks, template literals, dot notation, query strings OH MY WORD!!!
-  const queriedBooks = await db.query(
-    `SELECT * FROM books WHERE release_year = ${request.query.year}`
+app.get("/booksquery", async function (req, res) {
+  const allBooksQuery = await db.query(
+    `SELECT * FROM books WHERE release_year = ${req.query.year}`
   );
-
-  // And then send back the database response:
-  response.json(queriedBooks.rows);
+  res.json(allBooksQuery.rows);
 });
 
-// --- --- ---
+// POST route
+app.post("/books", function (request, response) {
+  // This is how I access the body of information from the form submission:
+  console.log(
+    "The server - app.post /books endpoint - request.body info:",
+    request.body
+  );
+  // this is how I access individual properties from that formValues object:
+  console.log(request.body.userTitle);
 
-app.listen(8080, function () {
-  console.log(`Server running on port: 8080`);
+  // Now I just need to send that to my database:
+  db.query(
+    `
+    INSERT INTO books 
+    (title, img_source, img_alt, author, release_year) 
+    VALUES 
+    ($1, $2, $3, $4, $5)`,
+    [
+      request.body.userTitle,
+      request.body.userImgSrc,
+      request.body.userImgAlt,
+      request.body.userAuthor,
+      request.body.userReleaseYear,
+    ]
+  ); // Read about 'Parameter Placeholders' on the Week 09 Moodle Database session. This helps to keep our database safe
+});
+
+// LISTEN:
+app.listen(PORT, function () {
+  console.log(`Server is running on ${PORT}`);
 });
